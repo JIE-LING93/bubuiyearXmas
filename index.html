@@ -274,7 +274,7 @@
    載入中...
   </div>
   <div class="game-container w-full h-full"><!-- 使用者名稱輸入畫面 -->
-   <div id="nameInputScreen" class="max-w-md w-full text-center">
+   <div id="nameInputScreen" class="max-w-md w-full text-center" style="display: none;">
     <h1 class="text-5xl font-bold text-white mb-4">🎄布布一二🎄</h1>
     <h2 class="text-3xl font-bold text-white mb-8">聖誕節2048</h2>
     <div class="bg-white rounded-2xl p-8 shadow-2xl">
@@ -284,7 +284,7 @@
       </div>
      </div>
      <form id="nameForm"><label for="playerNameInput" class="block text-left text-gray-700 font-bold mb-2">輸入你的名稱</label> <input type="text" id="playerNameInput" placeholder="輸入你的名稱" maxlength="20" class="w-full px-4 py-3 text-lg border-2 border-gray-300 rounded-lg focus:border-red-500 focus:outline-none mb-4" required> <button type="submit" class="w-full bg-red-600 text-white font-bold py-4 px-8 rounded-xl hover:bg-red-700 transition text-xl shadow-lg"> 開始遊戲 🎮 </button>
-     </form>
+      </form> <div class="mt-4 pt-4 border-t border-gray-200">   <p class="text-sm text-gray-500 mb-3">     已經有玩家帳號了嗎？   </p>   <button type="button"     onclick="loginPlayerEmail()"     class="w-full bg-red-50 border-2 border-red-200 text-red-700 font-bold py-3 rounded-xl hover:bg-red-100 transition">     🐻 登入既有玩家帳號   </button> </div>
      <div class="mt-4 text-sm text-gray-600">
       <p>首次連線將建立玩家帳號與專屬 ID</p>
      </div>
@@ -311,7 +311,7 @@
         </div>
        </div><button id="changeNameBtn" class="ml-auto bg-gray-200 hover:bg-gray-300 text-gray-700 px-3 py-1 rounded-lg text-xs font-semibold transition"> ✏️ 編輯 </button>
       </div>
-     </div><!-- 繼續遊戲按鈕（有存檔時顯示）--> <button id="continueGameBtn" class="w-full bg-gradient-to-r from-green-500 to-green-600 text-white font-bold py-4 px-6 rounded-xl hover:from-green-600 hover:to-green-700 transition text-xl shadow-lg mb-4 flex items-center justify-center gap-2" style="display: none;"> <span class="text-2xl">▶️</span> <span>繼續遊戲</span> </button> <!-- 遊戲模式選擇 -->
+     </div> <div class="bg-red-50 border-2 border-red-200 rounded-xl p-4 mb-4">   <p id="accountStatus" class="text-sm text-gray-600 mb-3">     正在確認帳號狀態...   </p>   <button id="bindEmailBtn" class="w-full bg-red-600 hover:bg-red-700 text-white font-bold py-3 rounded-xl mb-2">     💌 綁定我的 Email   </button>   <button id="loginEmailBtn" class="w-full bg-white border-2 border-red-200 text-red-700 font-bold py-3 rounded-xl">     🐻 登入既有玩家帳號   </button>   <p class="text-xs text-gray-500 mt-3">     綁定後，更換手機也能找回原本的玩家帳號！   </p> </div> <!-- 繼續遊戲按鈕（有存檔時顯示）--> <button id="continueGameBtn" class="w-full bg-gradient-to-r from-green-500 to-green-600 text-white font-bold py-4 px-6 rounded-xl hover:from-green-600 hover:to-green-700 transition text-xl shadow-lg mb-4 flex items-center justify-center gap-2" style="display: none;"> <span class="text-2xl">▶️</span> <span>繼續遊戲</span> </button> <!-- 遊戲模式選擇 -->
      <div class="mb-6">
       <h3 class="text-lg font-bold text-gray-700 mb-3 text-left">🎮 選擇模式</h3>
       <div class="grid grid-cols-2 gap-3"><button id="play4x4Btn" class="bg-gradient-to-br from-red-500 to-red-600 text-white font-bold py-8 px-4 rounded-xl hover:from-red-600 hover:to-red-700 transition shadow-lg transform hover:scale-105">
@@ -810,7 +810,7 @@
       });
       
       try {
-        localStorage.setItem('2048-christmas-achievements', JSON.stringify(unlockedAchievements));
+        playerStorage.setItem('2048-christmas-achievements', JSON.stringify(unlockedAchievements));
       } catch (e) {
         console.error('無法儲存成就:', e);
       }
@@ -820,7 +820,7 @@
 
     function loadAchievements() {
       try {
-        const saved = localStorage.getItem('2048-christmas-achievements');
+        const saved = playerStorage.getItem('2048-christmas-achievements');
         if (saved) {
           unlockedAchievements = JSON.parse(saved);
         }
@@ -983,7 +983,7 @@
        }
      }
 
-     async function saveOnlineProfile() {
+        async function loginPlayerEmail() {   if (authUser && authUser.is_anonymous && onlineProfile && onlineProfile.player_name !== '新玩家') {     const confirmed = confirm('你目前的玩家帳號尚未綁定 Email，切換帳號後可能無法找回原本的帳號及遊戲紀錄。建議先完成 Email 綁定。確定要繼續登入其他帳號嗎？');     if (!confirmed) return;   }   if (!db) {     alert('目前無法連接遊戲伺服器。');     return;   }    const input = prompt('請輸入已綁定玩家帳號的 Email：');   if (!input) return;    const email = input.trim().toLowerCase();    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {     alert('請輸入正確的 Email 格式。');     return;   }    try {     const { error } = await db.auth.signInWithOtp({       email,       options: {         shouldCreateUser: false       }     });      if (error) throw error;      const inputCode = prompt('請查看信箱，並輸入六位數登入驗證碼：');     if (!inputCode) return;      const token = inputCode.trim();      if (!/^\d{6}$/.test(token)) {       alert('請輸入六位數驗證碼。');       return;     }      const result = await db.auth.verifyOtp({       email,       token,       type: 'email'     });      if (result.error) throw result.error;      alert('驗證成功！正在載入你的玩家帳號。');      location.reload();    } catch (error) {     alert('登入失敗：' + error.message);   } }  async function bindPlayerEmail() {   if (!db || !authUser) {     alert('目前尚未連接遊戲伺服器，請稍後再試。');     return;   }    if (authUser.email_confirmed_at && !authUser.is_anonymous) {     alert('你的玩家帳號已經綁定 Email 囉！');     return;   }    const input = prompt('請輸入你要綁定的 Email：');   if (!input) return;    const email = input.trim().toLowerCase();    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {     alert('請輸入正確的 Email 格式。');     return;   }    try {     const { error } = await db.auth.updateUser({ email });     if (error) throw error;      const inputCode = prompt(       '驗證碼已寄出！請查看你的信箱，並輸入六位數驗證碼：'     );      if (!inputCode) return;      const token = inputCode.trim();      if (!/^\d{6}$/.test(token)) {       alert('請輸入六位數驗證碼。');       return;     }      const result = await db.auth.verifyOtp({       email,       token,       type: 'email_change'     });      if (result.error) throw result.error;      const { data, error: userError } = await db.auth.getUser();     if (userError) throw userError;      if (       data.user.id !== authUser.id ||       data.user.email !== email ||       !data.user.email_confirmed_at ||       data.user.is_anonymous     ) {       alert('帳號綁定尚未完成，請稍後確認。');       return;     }      authUser = data.user;      alert('Email 綁定成功！你的原本玩家 ID 已保留。');      location.reload();    } catch (error) {     alert('綁定失敗：' + error.message);   } }  async function saveOnlineProfile() {
        if (!db || !authUser) return;
        const { error } = await db.from('profiles').update({
          player_name: playerName, player_avatar: playerAvatar
@@ -996,7 +996,7 @@
 
      function loadLocalScores() {
        try {
-         leaderboardData = JSON.parse(localStorage.getItem('2048-christmas-local-scores') || '[]');
+         leaderboardData = JSON.parse(playerStorage.getItem('2048-christmas-local-scores') || '[]');
          if (!Array.isArray(leaderboardData)) leaderboardData = [];
        } catch (e) { leaderboardData = []; }
      }
@@ -1081,7 +1081,7 @@ function preloadImages() {
           gameStartTime: gameStartTime,
           timestamp: Date.now()
         };
-        localStorage.setItem('2048-christmas-game-state', JSON.stringify(gameState));
+        playerStorage.setItem('2048-christmas-game-state', JSON.stringify(gameState));
       } catch (e) {
         console.error('無法儲存遊戲狀態:', e);
       }
@@ -1089,7 +1089,7 @@ function preloadImages() {
 
     function loadGameState() {
       try {
-        const saved = localStorage.getItem('2048-christmas-game-state');
+        const saved = playerStorage.getItem('2048-christmas-game-state');
         if (saved) {
           return JSON.parse(saved);
         }
@@ -1101,7 +1101,7 @@ function preloadImages() {
 
     function clearGameState() {
       try {
-        localStorage.removeItem('2048-christmas-game-state');
+        playerStorage.removeItem('2048-christmas-game-state');
       } catch (e) {
         console.error('無法清除遊戲狀態:', e);
       }
@@ -1139,7 +1139,7 @@ function preloadImages() {
           currentMode = mode;
           GRID_SIZE = mode === '4x4' ? 4 : 6;
         }
-        bestScore = parseInt(localStorage.getItem(`2048-christmas-best-score-${currentMode}`) || '0');
+        bestScore = parseInt(playerStorage.getItem(`2048-christmas-best-score-${currentMode}`) || '0');
         
         grid = [];
         for (let i = 0; i < GRID_SIZE; i++) {
@@ -1157,8 +1157,8 @@ function preloadImages() {
       startTimers();
     }
     
-    function showMainMenu() {
-      saveGameState();
+     function showMainMenu() {   const accountStatus = document.getElementById('accountStatus');   const bindEmailBtn = document.getElementById('bindEmailBtn');    if (accountStatus && bindEmailBtn) {     const isBound = !!(       authUser &&       authUser.email_confirmed_at &&       !authUser.is_anonymous     );      accountStatus.textContent = isBound       ? '已綁定 Email：' + authUser.email       : '尚未綁定 Email';      bindEmailBtn.style.display = isBound ? 'none' : 'block';     bindEmailBtn.disabled = !authUser;      bindEmailBtn.onclick = bindPlayerEmail;  const loginEmailBtn = document.getElementById('loginEmailBtn'); if (loginEmailBtn) loginEmailBtn.onclick = loginPlayerEmail;   }
+       if (   document.getElementById('gameScreen').style.display === 'block' &&   grid.length === GRID_SIZE &&   gameStartTime !== null &&   !checkGameOver() ) {   saveGameState(); }
       
       document.getElementById('mainMenu').style.display = 'block';
       document.getElementById('gameScreen').style.display = 'none';
@@ -1469,7 +1469,7 @@ const filtered = Array.from(uniquePlayers.values()).slice(0, 10);
          highest_tile: highestTile, completed_at: new Date().toISOString()
        };
        leaderboardData.push(localRecord);
-       try { localStorage.setItem('2048-christmas-local-scores', JSON.stringify(leaderboardData.slice(-1000))); }
+       try { playerStorage.setItem('2048-christmas-local-scores', JSON.stringify(leaderboardData.slice(-1000))); }
        catch (e) { console.warn('本機成績無法保存', e); }
        const newAchievements = checkAchievements();
        if (newAchievements.length > 0) {
@@ -1559,7 +1559,7 @@ if (moved) {
   addRandomTile();
         if (score > bestScore) {
           bestScore = score;
-          localStorage.setItem(`2048-christmas-best-score-${currentMode}`, bestScore.toString());
+          playerStorage.setItem(`2048-christmas-best-score-${currentMode}`, bestScore.toString());
         }
         updateDisplay();
         saveGameState();
@@ -1668,8 +1668,8 @@ document.getElementById('nameForm').addEventListener('submit', async (e) => {
   playerName = nameInput.value.trim();
 
   if (playerName && playerAvatar) {
-    localStorage.setItem('2048-christmas-player-name', playerName);
-    localStorage.setItem('2048-christmas-player-avatar', playerAvatar);
+    playerStorage.setItem('2048-christmas-player-name', playerName);
+    playerStorage.setItem('2048-christmas-player-avatar', playerAvatar);
 
     await saveOnlineProfile();
 
@@ -1776,7 +1776,7 @@ document.getElementById('nameForm').addEventListener('submit', async (e) => {
       updateDisplay();
     }
 
-    async function init() {
+     function playerStorageKey(key) {   const owner = authUser && onlineProfile     ? authUser.id     : 'offline-' + playerId;    return '2048-player-' + owner + '-' + key; }  const playerStorage = {   getItem(key) {     return localStorage.getItem(playerStorageKey(key));   },    setItem(key, value) {     localStorage.setItem(playerStorageKey(key), value);   },    removeItem(key) {     localStorage.removeItem(playerStorageKey(key));   } };   function migrateLegacyPlayerStorage() {   if (!authUser || !onlineProfile) return;    const oldPlayerId = localStorage.getItem(     '2048-christmas-player-id'   );    if (oldPlayerId !== onlineProfile.player_id) return;    const marker = '2048-legacy-storage-migrated';    if (localStorage.getItem(marker)) return;    const keys = [     '2048-christmas-achievements',     '2048-christmas-game-state',     '2048-christmas-local-scores',     '2048-christmas-best-score-4x4',     '2048-christmas-best-score-6x6'   ];    for (const key of keys) {     const oldValue = localStorage.getItem(key);      if (       oldValue !== null &&       playerStorage.getItem(key) === null     ) {       playerStorage.setItem(key, oldValue);     }   }    localStorage.setItem(marker, authUser.id); }  async function init() {   
       await preloadImages();
       
       const loadingIndicator = document.getElementById('loadingIndicator');
@@ -1784,10 +1784,13 @@ document.getElementById('nameForm').addEventListener('submit', async (e) => {
         loadingIndicator.style.display = 'none';
       }
 
-      playerId = getOrCreatePlayerId();
-      loadAchievements();
 
-     await loadOnlineIdentity();
+ playerId = getOrCreatePlayerId();
+
+  await loadOnlineIdentity();  migrateLegacyPlayerStorage();
+
+  unlockedAchievements = []; leaderboardData = [];  loadAchievements(); loadLocalScores();
+
 
       if (window.dataSdk) {
         const initResult = await window.dataSdk.init(dataHandler);
@@ -1796,17 +1799,34 @@ document.getElementById('nameForm').addEventListener('submit', async (e) => {
         }
       }
 
-      const savedName = localStorage.getItem('2048-christmas-player-name');
-      const savedAvatar = localStorage.getItem('2048-christmas-player-avatar');
-      
-      if (savedName && savedAvatar) {
-        playerName = savedName;
-        playerAvatar = savedAvatar;
-        document.getElementById('playerNameInput').value = playerName;
-        showMainMenu();
-      } else {
-        showNameInput();
-      }
+
+if (authUser && onlineProfile) {
+  playerId = onlineProfile.player_id;
+  playerName = onlineProfile.player_name || '';
+  playerAvatar = onlineProfile.player_avatar || '';
+
+
+  if (playerName && playerName !== '新玩家' && playerAvatar) {
+    playerStorage.setItem('2048-christmas-player-name', playerName);
+    playerStorage.setItem('2048-christmas-player-avatar', playerAvatar);
+
+    document.getElementById('playerNameInput').value = playerName;
+    showMainMenu();
+  } else {
+    showNameInput();
+  }
+} else {
+  playerName = playerStorage.getItem('2048-christmas-player-name') || '';
+  playerAvatar = playerStorage.getItem('2048-christmas-player-avatar') || '';
+
+  if (playerName && playerAvatar) {
+    document.getElementById('playerNameInput').value = playerName;
+    showMainMenu();
+  } else {
+    showNameInput();
+  }
+}
+
     }
 
     if (document.readyState === 'loading') {
