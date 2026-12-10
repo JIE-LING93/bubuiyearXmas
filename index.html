@@ -994,6 +994,51 @@
          setConnectionStatus('玩家資料暫時無法同步，已保存在這個瀏覽器。');
        }
      }
+async function loadCloudScores() {
+  if (!db || !authUser || !onlineProfile) return;
+
+  try {
+    const { data, error } = await db
+      .from('player_game_history')
+      .select('*')
+      .eq('user_id', authUser.id)
+      .order('completed_at', { ascending: false })
+      .limit(1000);
+
+    if (error) throw error;
+
+    const records = new Map();
+
+    for (const record of [...leaderboardData, ...(data || [])]) {
+      const key = [
+        record.game_mode,
+        record.score,
+        record.play_time_seconds,
+        record.highest_tile,
+        new Date(record.completed_at).getTime()
+      ].join('|');
+
+      records.set(key, {
+        ...record,
+        player_id: playerId,
+        player_name: playerName,
+        player_avatar: playerAvatar
+      });
+    }
+
+    leaderboardData = Array.from(records.values());
+
+    playerStorage.setItem(
+      '2048-christmas-local-scores',
+      JSON.stringify(leaderboardData)
+    );
+
+    console.log('個人成績同步成功');
+  } catch (error) {
+    console.error('雲端成績讀取失敗:', error);
+  }
+}
+
 
      function loadLocalScores() {
        try {
@@ -1521,6 +1566,26 @@ const filtered = Array.from(uniquePlayers.values()).slice(0, 10);
          highest_tile: highestTile, completed_at: new Date().toISOString()
        };
        leaderboardData.push(localRecord);
+     if (db && authUser && onlineProfile) {
+  try {
+    const { error } = await db
+      .from('player_game_history')
+      .insert({
+        user_id: authUser.id,
+        game_mode: localRecord.game_mode,
+        score: localRecord.score,
+        play_time_seconds: localRecord.play_time_seconds,
+        highest_tile: localRecord.highest_tile,
+        completed_at: localRecord.completed_at
+      });
+
+    if (error) throw error;
+
+    console.log('個人成績已儲存至雲端');
+  } catch (error) {
+    console.error('個人成績雲端儲存失敗:', error);
+  }
+}
        try { playerStorage.setItem('2048-christmas-local-scores', JSON.stringify(leaderboardData.slice(-1000))); }
        catch (e) { console.warn('本機成績無法保存', e); }
        const newAchievements = checkAchievements();
@@ -1841,7 +1906,7 @@ document.getElementById('nameForm').addEventListener('submit', async (e) => {
 
   await loadOnlineIdentity();  migrateLegacyPlayerStorage();
 
-  unlockedAchievements = []; leaderboardData = [];  loadAchievements(); loadLocalScores();
+  unlockedAchievements = []; leaderboardData = [];  loadAchievements(); loadLocalScores(); await loadCloudScores();
 
 
       if (window.dataSdk) {
