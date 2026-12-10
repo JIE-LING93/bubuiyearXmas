@@ -708,7 +708,10 @@
    let currentLeaderboardYear = 2026;
     let unlockedAchievements = [];
     let savedGameState = null;
-
+let rankedSessionId = null;
+let rankedMoveCount = 0;
+let rankedMovePending = false;
+let isRankedGame = false;
     // 生成或獲取玩家 ID
     function getOrCreatePlayerId() {
       try {
@@ -1116,7 +1119,7 @@ function preloadImages() {
       }
     }
 
-    function saveGameState() {
+    function saveGameState() {   if (isRankedGame) return;
       try {
         const gameState = {
           grid: grid,
@@ -1145,7 +1148,7 @@ function preloadImages() {
       return null;
     }
 
-    function clearGameState() {
+    function clearGameState() {   if (isRankedGame) return;
       try {
         playerStorage.removeItem('2048-christmas-game-state');
       } catch (e) {
@@ -1203,7 +1206,7 @@ function preloadImages() {
       startTimers();
     }
     
-     function showMainMenu() {   const accountStatus = document.getElementById('accountStatus');   const bindEmailBtn = document.getElementById('bindEmailBtn');    if (accountStatus && bindEmailBtn) {     const isBound = !!(       authUser &&       authUser.email_confirmed_at &&       !authUser.is_anonymous     );      accountStatus.textContent = isBound       ? '已綁定 Email：' + authUser.email       : '尚未綁定 Email';      bindEmailBtn.style.display = isBound ? 'none' : 'block';     bindEmailBtn.disabled = !authUser;      bindEmailBtn.onclick = bindPlayerEmail;  const loginEmailBtn = document.getElementById('loginEmailBtn'); if (loginEmailBtn) loginEmailBtn.onclick = loginPlayerEmail;   }
+     function showMainMenu() {   if (rankedMovePending) {     alert('遊戲資料同步中，請稍候再返回主選單。');     return;   }   const accountStatus = document.getElementById('accountStatus');   const bindEmailBtn = document.getElementById('bindEmailBtn');    if (accountStatus && bindEmailBtn) {     const isBound = !!(       authUser &&       authUser.email_confirmed_at &&       !authUser.is_anonymous     );      accountStatus.textContent = isBound       ? '已綁定 Email：' + authUser.email       : '尚未綁定 Email';      bindEmailBtn.style.display = isBound ? 'none' : 'block';     bindEmailBtn.disabled = !authUser;      bindEmailBtn.onclick = bindPlayerEmail;  const loginEmailBtn = document.getElementById('loginEmailBtn'); if (loginEmailBtn) loginEmailBtn.onclick = loginPlayerEmail;   }
        if (   document.getElementById('gameScreen').style.display === 'block' &&   grid.length === GRID_SIZE &&   gameStartTime !== null &&   !checkGameOver() ) {   saveGameState(); }
       
       document.getElementById('mainMenu').style.display = 'block';
@@ -1219,13 +1222,18 @@ function preloadImages() {
       updatePlayerAvatar();
       
       // 檢查是否有儲存的遊戲
-      if (hasSavedGame()) {
+      if (   hasSavedGame() ||   (     authUser &&     authUser.email_confirmed_at &&     !authUser.is_anonymous   ) ) {
         document.getElementById('continueGameBtn').style.display = 'flex';
       } else {
         document.getElementById('continueGameBtn').style.display = 'none';
       }
       
-      stopTimers();
+stopTimers();
+
+isRankedGame = false;
+rankedSessionId = null;
+rankedMoveCount = 0;
+rankedMovePending = false;
     }
     
     function showLeaderboard() {
@@ -1258,19 +1266,153 @@ function preloadImages() {
       document.getElementById('statsScreen').style.display = 'none';
       renderAvatarSelection();
     }
-    
-    function startGame(mode, continueGame = false) {
+    async function requestRankedGame(mode, resume = false) {
+  if (!db || !authUser || !onlineProfile) {
+    throw new Error('尚未連接遊戲伺服器');
+  }
+
+  const { data: eligible, error: eligibilityError } =
+    await db.rpc('can_join_ranked_game');
+
+  if (eligibilityError) throw eligibilityError;
+
+  if (!eligible) return null;
+
+  const { data, error } = await db.rpc(
+    resume ? 'resume_ranked_game' : 'start_ranked_game',
+    { p_mode: mode }
+  );
+
+  if (error) throw error;
+
+  return data;
+}
+
+function applyRankedGame(data, mode) {
+  isRankedGame = true;
+  rankedSessionId = data.session_id;
+  rankedMoveCount = data.move_count;
+  rankedMovePending = false;
+
+  currentMode = mode;
+  GRID_SIZE = mode === '4x4' ? 4 : 6;
+
+  grid = data.board;
+  score = data.score;
+
+  bestScore = parseInt(
+    playerStorage.getItem(
+      `2048-christmas-best-score-${currentMode}`
+    ) || '0'
+  );
+
+  gameStartTime = data.started_at
+    ? new Date(data.started_at).getTime()
+    : Date.now();
+
+  updateDisplay();
+  startTimers();
+}
+
+
+async function startGame(mode, continueGame = false) {
+  if (rankedMovePending) return;
+
+  const isBound = !!(
+    authUser &&
+    authUser.email_confirmed_at &&
+    !authUser.is_anonymous
+  );
+if (isBound && continueGame) {
+  rankedMovePending = true;
+
+  try {
+    const save4 = await requestRankedGame('4x4', true);
+    const save6 = await requestRankedGame('6x6', true);
+
+    let selected = save4 || save6;
+
+    if (save4 && save6) {
+      const choose4 = confirm(
+        '兩種模式都有競賽存檔。\n按確定繼續 4×4，按取消繼續 6×6。'
+      );
+
+      selected = choose4 ? save4 : save6;
+    }
+
+    if (selected) {
       document.getElementById('mainMenu').style.display = 'none';
       document.getElementById('gameScreen').style.display = 'block';
-      
-      if (continueGame) {
-        savedGameState = loadGameState();
-        initGame(null, true);
-      } else {
-        clearGameState();
-        initGame(mode);
-      }
+
+      applyRankedGame(selected, selected.game_mode);
+      return;
     }
+
+    if (!hasSavedGame()) {
+      alert('目前沒有未完成的遊戲。');
+      return;
+    }
+
+  } catch (error) {
+    console.error('競賽存檔讀取失敗:', error);
+    alert('無法讀取雲端存檔，請稍後再試。');
+    return;
+
+  } finally {
+    rankedMovePending = false;
+  }
+}
+
+
+  if (isBound && !continueGame) {
+    rankedMovePending = true;
+
+    try {
+      const existing = await requestRankedGame(mode, true);
+
+      if (existing && !confirm(
+        '此模式已有未完成的競賽，確定要重新開始嗎？'
+      )) {
+        return;
+      }
+
+      const data = await requestRankedGame(mode);
+
+      if (!data) {
+        throw new Error('無法建立競賽遊戲');
+      }
+
+      document.getElementById('mainMenu').style.display = 'none';
+      document.getElementById('gameScreen').style.display = 'block';
+
+      applyRankedGame(data, mode);
+      return;
+
+    } catch (error) {
+      console.error('競賽開局失敗:', error);
+      alert('無法開始競賽，請確認網路連線後再試。');
+      return;
+
+    } finally {
+      rankedMovePending = false;
+    }
+  }
+
+  isRankedGame = false;
+  rankedSessionId = null;
+  rankedMoveCount = 0;
+
+  document.getElementById('mainMenu').style.display = 'none';
+  document.getElementById('gameScreen').style.display = 'block';
+
+  if (continueGame) {
+    savedGameState = loadGameState();
+    initGame(null, true);
+  } else {
+    clearGameState();
+    initGame(mode);
+  }
+}
 function switchLeaderboardYear(year) {
   currentLeaderboardYear = year;
 
@@ -1596,8 +1738,65 @@ const filtered = Array.from(uniquePlayers.values()).slice(0, 10);
          ).join('');
        }
     }
+async function moveRankedGame(direction) {
+  if (rankedMovePending || !rankedSessionId) return;
 
-function move(direction) {
+  rankedMovePending = true;
+const sessionId = rankedSessionId;
+const oldScore = score;
+
+  try {
+    const { data, error } = await db.rpc(
+      'play_ranked_move',
+      {
+        p_session_id: sessionId,
+        p_direction: direction,
+        p_expected_move_count: rankedMoveCount
+      }
+    );
+
+    if (error) throw error;
+
+    if (rankedSessionId !== sessionId) return;
+   if (data && data.status === 'rejected') {
+  alert('此局競賽已失效，可能已在其他裝置重新開始遊戲。');
+
+  rankedMovePending = false;
+  showMainMenu();
+  return;
+}
+if (!data || !Array.isArray(data.board)) {
+  throw new Error('競賽資料異常');
+}
+    grid = data.board;
+    score = data.score;
+rankedMoveCount = data.move_count;
+
+if (score > bestScore) {
+  bestScore = score;
+  playerStorage.setItem(
+    `2048-christmas-best-score-${currentMode}`,
+    bestScore.toString()
+  );
+}
+
+    updateDisplay();
+
+    if (data.game_over) {
+      rankedSessionId = null;
+      await showGameOver();
+    }
+
+  } catch (error) {
+    console.error('競賽移動失敗:', error);
+    alert('遊戲連線異常，請稍後再試。');
+  } finally {
+    rankedMovePending = false;
+  }
+}
+
+
+function move(direction) {   if (isRankedGame) {     return moveRankedGame(direction);   }
   let moved = false;
   const oldGrid = JSON.stringify(grid);
   const oldScore = score;
