@@ -427,7 +427,7 @@
    </div><!-- 排行榜畫面 -->
    <div id="leaderboardScreen" class="max-w-2xl w-full text-center" style="display: none;">
     <div class="bg-white rounded-2xl p-8 shadow-2xl max-h-[90vh] overflow-y-auto">
-     <h1 class="text-4xl font-bold text-yellow-600 mb-6">🏆 本機成績排行榜（測試版）</h1>
+     <h1 class="text-4xl font-bold text-yellow-600 mb-6">🏆 聖誕 2048 排行榜</h1>  <div class="flex justify-center gap-2 mb-4">   <button id="leaderboard2025Tab" class="flex-1 px-3 py-3 rounded-lg font-bold transition bg-gray-300 text-gray-700">     2025 歷史紀錄   </button>    <button id="leaderboard2026Tab" class="flex-1 px-3 py-3 rounded-lg font-bold transition bg-green-600 text-white">     2026 年度挑戰   </button> </div>
      <div class="flex justify-center gap-4 mb-6"><button id="leaderboard4x4Tab" class="px-6 py-3 rounded-lg font-bold transition text-lg bg-red-600 text-white"> 🎅 4×4 模式 </button> <button id="leaderboard6x6Tab" class="px-6 py-3 rounded-lg font-bold transition text-lg bg-gray-300 text-gray-700"> ⛄ 6×6 模式 </button>
      </div>
      <div id="leaderboardContent" class="space-y-3"><!-- 排行榜內容會在這裡動態生成 -->
@@ -705,6 +705,7 @@
     let totalImages = Object.keys(TILE_IMAGES).length;
     let leaderboardData = [];
     let currentLeaderboardMode = '4x4';
+   let currentLeaderboardYear = 2026;
     let unlockedAchievements = [];
     let savedGameState = null;
 
@@ -1225,6 +1226,28 @@ function preloadImages() {
         initGame(mode);
       }
     }
+function switchLeaderboardYear(year) {
+  currentLeaderboardYear = year;
+
+  document.getElementById('leaderboard2025Tab').className =
+    'flex-1 px-3 py-3 rounded-lg font-bold transition ' +
+    (year === 2025 ? 'bg-green-600 text-white' : 'bg-gray-300 text-gray-700');
+
+  document.getElementById('leaderboard2026Tab').className =
+    'flex-1 px-3 py-3 rounded-lg font-bold transition ' +
+    (year === 2026 ? 'bg-green-600 text-white' : 'bg-gray-300 text-gray-700');
+
+  renderLeaderboard();
+}
+
+document.getElementById('leaderboard2025Tab').addEventListener('click', () => {
+  switchLeaderboardYear(2025);
+});
+
+document.getElementById('leaderboard2026Tab').addEventListener('click', () => {
+  switchLeaderboardYear(2026);
+});
+
 
 async function renderLeaderboard() {
   const content = document.getElementById('leaderboardContent');
@@ -1233,23 +1256,52 @@ async function renderLeaderboard() {
 
   let records = leaderboardData;
 
-  if (db) {
-    const { data, error } = await db
+let records = [];
+const selectedYear = currentLeaderboardYear;
+const selectedMode = currentLeaderboardMode;
+
+if (db) {
+  let query;
+
+  if (selectedYear === 2025) {
+    query = db
       .from('legacy_scores')
-      .select('*')
-      .eq('game_mode', currentLeaderboardMode)
-      .order('score', { ascending: false })
-      .limit(1000);
-
-    if (error) {
-      console.error('歷史排行榜讀取失敗:', error);
-      content.innerHTML = '<p class="text-center py-8">排行榜載入失敗，請稍後再試。</p>';
-      return;
-    }
-
-    records = data || [];
+      .select('*');
+  } else {
+    query = db
+      .from('game_scores')
+      .select('*, profiles(player_id, player_name, player_avatar)')
+      .gte('completed_at', '2026-01-01T00:00:00+08:00')
+      .lt('completed_at', '2027-01-01T00:00:00+08:00');
   }
 
+  const { data, error } = await query
+    .eq('game_mode', selectedMode)
+    .order('score', { ascending: false })
+    .limit(1000);
+
+  if (selectedYear !== currentLeaderboardYear ||
+      selectedMode !== currentLeaderboardMode) {
+    return;
+  }
+
+  if (error) {
+    console.error('排行榜讀取失敗:', error);
+    content.innerHTML = '<p class="text-center py-8">排行榜載入失敗，請稍後再試。</p>';
+    return;
+  }
+
+  records = (data || []).map(record => {
+    if (selectedYear === 2025) return record;
+
+    return {
+      ...record,
+      player_id: record.profiles?.player_id || record.user_id,
+      player_name: record.profiles?.player_name || '熊友',
+      player_avatar: record.profiles?.player_avatar || ''
+    };
+  });
+}
  const uniquePlayers = new Map();
 
 records
